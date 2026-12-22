@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 
+using Content.Goobstation.Maths.FixedPoint;
 using Content.Shared.Chat;
 using Content.Shared.Chat.Prototypes;
+using Content.Shared.Chemistry.Reagent;
 using Content.Shared.Database;
 using Content.Shared.Dataset;
 using Content.Shared.DoAfter;
+using Content.Shared.Magic.Events;
 using Content.Shared.Nutrition.Components;
 using Content.Shared.Verbs;
 using Content.Shared.Whitelist;
@@ -113,7 +116,13 @@ public sealed partial class CrewletBrainComponent : Component
     public string HatSlot = "head";
 
     [DataField]
-    public List<string> PickpocketSlots = new() { "head", "eyes", "ears", "neck", "gloves", "shoes" };
+    public List<string> WearSlots = new() { "head", "eyes", "ears", "neck", "gloves", "shoes" };
+
+    [DataField]
+    public TimeSpan MinShadowDelay = TimeSpan.FromSeconds(1);
+
+    [DataField]
+    public TimeSpan MaxShadowDelay = TimeSpan.FromSeconds(3);
 
     [DataField]
     public EntityWhitelist? PickpocketBlacklist;
@@ -194,6 +203,30 @@ public sealed partial class CrewletBrainComponent : Component
     public TimeSpan PunchRest = TimeSpan.FromSeconds(1.5);
 
     [DataField]
+    public EntityWhitelist? PreyWhitelist;
+
+    [DataField]
+    public EntityWhitelist? PreyBlacklist;
+
+    [DataField]
+    public TimeSpan HuntTime = TimeSpan.FromSeconds(30);
+
+    [DataField]
+    public TimeSpan DevourTime = TimeSpan.FromSeconds(3);
+
+    [DataField]
+    public float DevourNutrition = 50f;
+
+    [DataField]
+    public EntProtoId DevourEffect = "CrewletDevour";
+
+    [DataField]
+    public LocId DevourStartText = "crewlet-devour-start";
+
+    [DataField]
+    public LocId DevourText = "crewlet-devour";
+
+    [DataField]
     public TimeSpan StrikeTimeout = TimeSpan.FromSeconds(2);
 
     [DataField]
@@ -207,6 +240,12 @@ public sealed partial class CrewletBrainComponent : Component
 
     [DataField]
     public TimeSpan HugMemory = TimeSpan.FromSeconds(5);
+
+    [DataField]
+    public float JealousChance = 0.5f;
+
+    [DataField]
+    public TimeSpan JealousMemory = TimeSpan.FromSeconds(5);
 
     [DataField]
     public TimeSpan StareMemory = TimeSpan.FromSeconds(8);
@@ -287,10 +326,34 @@ public sealed partial class CrewletBrainComponent : Component
     public float GlowChance = 0.000208f;
 
     [DataField]
+    public float BloodWaveChance = 0.000208f;
+
+    [DataField]
+    public FixedPoint2 BloodWaveVolume = 200;
+
+    [DataField]
+    public ProtoId<ReagentPrototype> BloodWaveReagent = "Blood";
+
+    [DataField]
+    public LocId BloodWaveText = "crewlet-blood-wave";
+
+    [DataField]
+    public SoundSpecifier BloodWaveSound = new SoundCollectionSpecifier("gib");
+
+    [DataField]
     public float CreepyLineChance = 0.00085f;
 
     [DataField]
     public ProtoId<LocalizedDatasetPrototype> CreepyLines = "CrewletCreepy";
+
+    [DataField]
+    public float MashupChance = 0.04f;
+
+    [DataField]
+    public TimeSpan PhraseWindow = TimeSpan.FromSeconds(4);
+
+    [DataField]
+    public int MaxPhraseLength = 100;
 
     [DataField]
     public float ParrotChance = 0.6f;
@@ -318,6 +381,18 @@ public sealed partial class CrewletBrainComponent : Component
 
     [DataField]
     public ProtoId<LocalizedDatasetPrototype> HelloLines = "CrewletHello";
+
+    [DataField]
+    public float RecognizeChance = 0.15f;
+
+    [DataField]
+    public LocId RecognizeStare = "crewlet-recognize-stare";
+
+    [DataField]
+    public LocId RecognizeSelf = "crewlet-recognize-self";
+
+    [DataField]
+    public ProtoId<LocalizedDatasetPrototype> RecognizeLines = "CrewletRecognize";
 
     [DataField]
     public TimeSpan DoorTryInterval = TimeSpan.FromSeconds(1.5);
@@ -386,10 +461,19 @@ public sealed partial class CrewletBrainComponent : Component
     public EntityWhitelist? TargetBlacklist;
 
     [DataField]
+    public EntityWhitelist? ActivateBlacklist;
+
+    [DataField]
     public EntityWhitelist? HabitToolBlacklist;
 
     [DataField]
     public Dictionary<string, EntityWhitelist> HabitGroups = new();
+
+    [DataField]
+    public Dictionary<string, EntityWhitelist> ToolGroups = new();
+
+    [DataField]
+    public EntityWhitelist? HandUseBlacklist;
 
     [DataField]
     public ComponentRegistry FormBlacklist = new();
@@ -404,16 +488,16 @@ public sealed partial class CrewletBrainComponent : Component
     public EntityWhitelist? ExpendableTargets;
 
     [DataField]
+    public HashSet<string> UiMessages = new();
+
+    [DataField]
     public int LearnAfter = 2;
 
     [DataField]
-    public int MaxHabits = 6;
+    public int MaxHabits = 10;
 
     [DataField]
     public int MaxCandidates = 24;
-
-    [DataField]
-    public int MaxUnlearnable = 24;
 
     [DataField]
     public int MaxWatches = 16;
@@ -428,7 +512,7 @@ public sealed partial class CrewletBrainComponent : Component
     public TimeSpan HabitSettleTime = TimeSpan.FromSeconds(1);
 
     [DataField]
-    public TimeSpan HabitRecheckTime = TimeSpan.FromSeconds(30);
+    public TimeSpan HabitWatchTime = TimeSpan.FromSeconds(30);
 
     [DataField]
     public int RiskyLearnAfter = 3;
@@ -443,6 +527,24 @@ public sealed partial class CrewletBrainComponent : Component
     public int HabitRetries = 2;
 
     [DataField]
+    public int RoutineLearnAfter = 2;
+
+    [DataField]
+    public int MaxRoutines = 16;
+
+    [DataField]
+    public int RoutineSteps = 4;
+
+    [DataField]
+    public TimeSpan RoutineWindow = TimeSpan.FromSeconds(30);
+
+    [DataField]
+    public float MixupChance = 0.1f;
+
+    [DataField]
+    public float OwnerTargetChance = 0.25f;
+
+    [DataField]
     public LogImpact RiskyImpact = LogImpact.High;
 
     [DataField]
@@ -452,7 +554,21 @@ public sealed partial class CrewletBrainComponent : Component
         nameof(UtilityVerb),
         nameof(AlternativeVerb),
         nameof(ActivationVerb),
+        nameof(InnateVerb),
     };
+
+    [DataField]
+    public HashSet<string> CastBlacklist = new()
+    {
+        nameof(MindSwapSpellEvent),
+        nameof(RandomGlobalSpawnSpellEvent),
+    };
+
+    [DataField]
+    public float CastRange = 4f;
+
+    [DataField]
+    public LocId FumbleText = "crewlet-cast-fumble";
 
     [DataField]
     public TimeSpan VerbRetryTime = TimeSpan.FromSeconds(2);
@@ -480,6 +596,7 @@ public sealed partial class CrewletBrainComponent : Component
         { CrewletActivity.Climb, 0.048f },
         { CrewletActivity.Knock, 0.0424f },
         { CrewletActivity.Punch, 0.0055f },
+        { CrewletActivity.Hunt, 0.01f },
         { CrewletActivity.Pet, 0.04f },
         { CrewletActivity.Glance, 0.1765f },
         { CrewletActivity.Sit, 0.0183f },
@@ -489,7 +606,7 @@ public sealed partial class CrewletBrainComponent : Component
         { CrewletActivity.Tag, 0.05f },
         { CrewletActivity.Tinker, 0.03f },
         { CrewletActivity.Habit, 0.06f },
-        { CrewletActivity.Hat, 0.03f },
+        { CrewletActivity.Dress, 0.03f },
         { CrewletActivity.Pickpocket, 0.02f },
     };
 
@@ -501,6 +618,8 @@ public sealed partial class CrewletBrainComponent : Component
         { CrewletActivity.Loot, TimeSpan.FromMinutes(10) },
         { CrewletActivity.Worry, TimeSpan.FromSeconds(60) },
         { CrewletActivity.Dance, TimeSpan.FromSeconds(60) },
+        { CrewletActivity.Jealous, TimeSpan.FromSeconds(30) },
+        { CrewletActivity.Recognize, TimeSpan.FromMinutes(10) },
     };
 
     [DataField]
@@ -567,6 +686,12 @@ public sealed partial class CrewletBrainComponent : Component
     public SoundSpecifier FormToolSound = new SoundCollectionSpecifier("gib", AudioParams.Default.WithVolume(-3f));
 
     [DataField]
+    public List<ProtoId<ReagentPrototype>> FormReagents = new() { "Water", "SpaceCleaner" };
+
+    [DataField]
+    public float ToolStockFraction = 0.5f;
+
+    [DataField]
     public LocId RecallLine = "crewlet-recall";
 
     [DataField]
@@ -621,6 +746,9 @@ public sealed partial class CrewletBrainComponent : Component
     public TimeSpan RetaliateUntil;
 
     [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField]
+    public TimeSpan HuntUntil;
+
+    [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField]
     public TimeSpan CrewletFightStart;
 
     [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField]
@@ -637,6 +765,12 @@ public sealed partial class CrewletBrainComponent : Component
 
     [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField]
     public TimeSpan HugReactionUntil;
+
+    [DataField]
+    public EntityUid? Rival;
+
+    [DataField(customTypeSerializer: typeof(TimeOffsetSerializer)), AutoPausedField]
+    public TimeSpan JealousUntil;
 
     [DataField]
     public EntityUid? Examiner;
@@ -657,10 +791,13 @@ public sealed partial class CrewletBrainComponent : Component
     public TimeSpan WorryUntil;
 
     [DataField]
-    public EntityUid? OwnerHat;
+    public Dictionary<string, EntityUid> OwnerCastoffs = new();
 
     [DataField]
-    public string? PickpocketSlot;
+    public string? WearSlot;
+
+    [DataField]
+    public CrewletPosture Posture;
 
     [DataField]
     public HashSet<int> TaughtUses = new();
@@ -720,6 +857,9 @@ public sealed partial class CrewletBrainComponent : Component
     public EntityUid? HelloCandidate;
 
     [DataField]
+    public EntityUid? RecognizeCandidate;
+
+    [DataField]
     public EntityUid? GiftRecipient;
 
     [DataField]
@@ -739,6 +879,9 @@ public sealed partial class CrewletBrainComponent : Component
 
     [DataField]
     public EntityUid? FormedTool;
+
+    [DataField]
+    public int Chain;
 
     [DataField]
     public CrewletHabitKey? LastHabit;
@@ -768,9 +911,24 @@ public sealed partial class CrewletBrainComponent : Component
     public List<CrewletHabit> Habits = new();
 
     [DataField]
-    public List<CrewletHabitKey> Unlearnable = new();
+    public List<CrewletRoutine> Routines = new();
+
+    [DataField]
+    public Dictionary<EntProtoId, EntityUid> Casts = new();
 
     public readonly List<CrewletWatch> Watches = new();
+
+    public CrewletWatch? LastTally;
+
+    public CrewletHabit? Mixup;
+
+    public readonly HashSet<EntityUid> ChainTargets = new();
+
+    public readonly Dictionary<CrewletHabitKey, BoundUserInterfaceMessage> Presses = new();
+
+    public string? OwnerLine;
+
+    public TimeSpan OwnerLineAt;
 
     public readonly HashSet<EntityUid> Nearby = new();
 
@@ -789,6 +947,8 @@ public sealed partial class CrewletBrainComponent : Component
     public readonly List<EntityUid> Sleepers = new();
 
     public readonly List<EntityUid> Animals = new();
+
+    public readonly List<EntityUid> Prey = new();
 
     public readonly List<EntityUid> Items = new();
 
@@ -822,18 +982,23 @@ public enum CrewletActivity : byte
     Worry,
     Deliver,
     Fetch,
+    Reflex,
     HugReaction,
+    Jealous,
     Stare,
     Dance,
     Greet,
+    Recognize,
     Hello,
+    Shadow,
     WakeSleeper,
     Hug,
     Loot,
-    Hat,
+    Dress,
     Climb,
     Knock,
     Punch,
+    Hunt,
     Pickpocket,
     Pet,
     Glance,
@@ -868,6 +1033,14 @@ public enum CrewletHugResponse : byte
     Shove,
 }
 
+public enum CrewletPosture : byte
+{
+    None,
+    Sit,
+    Lie,
+    Sleep,
+}
+
 [DataDefinition]
 public sealed partial class CrewletToolUse
 {
@@ -899,6 +1072,9 @@ public enum CrewletToolAction : byte
     Activate,
     Vend,
     Verb,
+    Self,
+    Cast,
+    Press,
 }
 
 [DataRecord]
@@ -908,7 +1084,9 @@ public partial record struct CrewletHabitKey(
     EntProtoId? Target,
     string? VerbType,
     string? Verb,
-    string? Group);
+    string? Group,
+    string? ToolGroup,
+    EntProtoId? Ability);
 
 [DataRecord]
 public partial record struct CrewletHabit(
@@ -917,7 +1095,22 @@ public partial record struct CrewletHabit(
     bool Learned,
     bool Risky,
     CrewletFacts Facts,
-    CrewletFacts Varied);
+    CrewletFacts Varied,
+    CrewletToolState ToolState,
+    EntProtoId? Form,
+    string? Phrase);
+
+[DataRecord]
+public partial record struct CrewletRoutine(CrewletHabitKey From, CrewletHabitKey To, int Count);
+
+[DataRecord]
+public partial record struct CrewletToolState(bool Active, List<CrewletToolReagent>? Reagents);
+
+[DataRecord]
+public partial record struct CrewletToolReagent(
+    string Solution,
+    ProtoId<ReagentPrototype> Reagent,
+    FixedPoint2 Quantity);
 
 [Flags]
 public enum CrewletFacts : ushort
@@ -938,21 +1131,25 @@ public enum CrewletWatchState : byte
     Seen,
     DoAfter,
     Settle,
-    Recheck,
+    Counted,
 }
 
 public record struct CrewletWatch(
     CrewletHabitKey Key,
     EntityUid Owner,
     EntityUid Target,
-    EntProtoId Prototype,
     bool Expendable,
     bool Risky,
     CrewletFacts Facts,
     GameTick Tick,
-    TimeSpan Seen)
+    TimeSpan Seen,
+    CrewletToolState ToolState,
+    EntProtoId? Form,
+    EntityUid? Tool,
+    GameTick Made)
 {
     public CrewletWatchState State;
+    public BoundUserInterfaceMessage? Press;
     public bool Handled;
     public ushort DoAfter;
     public TimeSpan CheckAt;
